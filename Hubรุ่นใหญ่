@@ -1,0 +1,81 @@
+#!/bin/bash
+
+# === 1. ปรับแต่งหน้าต่าง Terminal ให้มีสีสัน ===
+GREEN='\033[0;32m'
+CYAN='\033[0;36m'
+YELLOW='\033[1;33m'
+PURPLE='\033[0;35m'
+NC='\033[0m' # No Color (ล้างค่าสี)
+
+clear
+echo -e "${CYAN}==================================================${NC}"
+echo -e "${YELLOW}       ★ ยินดีต้อนรับสู่ RUNYAI SYSTEM v1.0 ★       ${NC}"
+echo -e "${CYAN}==================================================${NC}"
+echo -e "${GREEN}[*] กำลังตรวจสอบและติดตั้งเครื่องมือที่จำเป็น...${NC}"
+sleep 1
+
+# ตรวจสอบว่าในเครื่องมี curl และ jq (ตัวอ่าน JSON) ไหม ถ้าไม่มีให้ติดตั้งก่อน
+if ! command -v jq &> /dev/null; then
+    echo -e "${YELLOW}[!] ไม่พบ jq กำลังติดตั้งให้เพื่อใช้อ่าน API...${NC}"
+    apt update && apt install jq -y &> /dev/null || pkg install jq -y &> /dev/null
+fi
+
+clear
+# === 2. สร้างหน้าต่างเมนูหลัก ===
+echo -e "${PURPLE}==================================================${NC}"
+echo -e "${YELLOW}           ระบบดึงข้อมูลลิงค์อันทรงพลัง           ${NC}"
+echo -e "${PURPLE}==================================================${NC}"
+echo ""
+echo -e "${GREEN}ตัวอย่างลิงค์ YouTube ที่รองรับ:${NC} https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+echo ""
+
+# === 3. ส่วนรับค่า (Input) สำหรับใส่ลิงค์ ===
+echo -n -e "${CYAN}ป้อนลิงค์ YouTube ของคุณที่นี่แล้วกด Enter: ${NC}"
+read USER_URL
+
+# ตรวจสอบว่าผู้ใช้ใส่ลิงค์มาไหม
+if [ -z "$USER_URL" ]; then
+    echo -e "${YELLOW}[!] คุณไม่ได้ใส่ลิงค์อะไรมาเลย รันใหม่อีกทีนะ!${NC}"
+    exit 1
+fi
+
+echo -e "\n${GREEN}[*] กำลังวิเคราะห์ลิงค์: ${USER_URL}...${NC}"
+sleep 1
+
+# ตัดเอาเฉพาะ ID ของวิดีโอจากลิงค์เพื่อเอาไปยิง API
+# รองรับทั้งแบบ watch?v= และแบบแชร์สั้น youtu.be/
+if [[ "$USER_URL" == *"watch?v="* ]]; then
+    VIDEO_ID=$(echo "$USER_URL" | sed 's/.*v=//' | cut -d'&' -f1)
+else
+    VIDEO_ID=$(echo "$USER_URL" | awk -F'/' '{print $NF}')
+fi
+
+# === 4. ยิง API ไปดึงข้อมูล (ใช้ oEmbed API ของ YouTube ไม่ต้องใช้ Key) ===
+echo -e "${GREEN}[*] กำลังดึงข้อมูลจาก API ของ YouTube...${NC}"
+API_URL="https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${VIDEO_ID}&format=json"
+
+RESPONSE=$(curl -s "$API_URL")
+
+# ตรวจสอบว่า API ส่งข้อมูลกลับมาสำเร็จไหม
+if [ -z "$RESPONSE" ] || [[ "$RESPONSE" == *"Not Found"* ]]; then
+    echo -e "${YELLOW}[!] ไม่สามารถดึงข้อมูลได้ ลิงค์อาจจะไม่ถูกต้อง หรือวิดีโออาจจะส่วนตัว${NC}"
+    exit 1
+fi
+
+# === 5. สรุปประวัติและแสดงผลลัพธ์ข้อมูลที่ดึงมาได้ ===
+TITLE=$(echo "$RESPONSE" | jq -r '.title')
+AUTHOR=$(echo "$RESPONSE" | jq -r '.author_name')
+
+clear
+echo -e "${CYAN}==================================================${NC}"
+echo -e "${GREEN}            🎉 ดึงข้อมูลสำเร็จแล้ว! 🎉            ${NC}"
+echo -e "${CYAN}==================================================${NC}"
+echo ""
+echo -e "${YELLOW}[ประวัติลิงค์ที่ส่งเข้ามา]:${NC} $USER_URL"
+echo -e "${YELLOW}[รหัสวิดีโอ (Video ID)]:${NC} $VIDEO_ID"
+echo -e "${YELLOW}[ชื่อคลิป (Title)]:${NC} $TITLE"
+echo -e "${YELLOW}[ช่องผู้สร้าง (Author)]:${NC} $AUTHOR"
+echo ""
+echo -e "${CYAN}==================================================${NC}"
+echo -e "${PURPLE}       ขอบคุณที่ทดสอบระบบของ คุณรุ่นใหญ่ ครับ 😎       ${NC}"
+echo -e "${CYAN}==================================================${NC}"
